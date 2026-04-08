@@ -1,0 +1,1692 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TextLens — OCR & AI Analiz</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.0/tesseract.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="https://unpkg.com/docx@7.1.0/build/index.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap"
+    rel="stylesheet">
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0
+    }
+
+    :root {
+      --bg: #0a0a0f;
+      --bg2: #111118;
+      --bg3: #1a1a24;
+      --bg4: #22222e;
+      --border: #2e2e3e;
+      --border2: #3e3e52;
+      --accent: #6c63ff;
+      --accent2: #a78bfa;
+      --accent3: #38bdf8;
+      --text: #e8e8f0;
+      --text2: #9090a8;
+      --text3: #5a5a72;
+      --green: #34d399;
+      --red: #f87171;
+      --amber: #fbbf24;
+      --font-display: 'Syne', sans-serif;
+      --font-body: 'IBM Plex Sans', sans-serif;
+      --font-mono: 'IBM Plex Mono', monospace;
+      --r: 10px;
+      --r2: 16px;
+    }
+
+    html {
+      scroll-behavior: smooth
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      min-height: 100vh;
+      overflow-x: hidden
+    }
+
+    /* Animated grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 40px 40px;
+      opacity: 0.3;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Glow orbs */
+    body::after {
+      content: '';
+      position: fixed;
+      top: -200px;
+      left: -200px;
+      width: 600px;
+      height: 600px;
+      background: radial-gradient(circle, rgba(108, 99, 255, 0.12) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+      animation: orb 8s ease-in-out infinite alternate;
+    }
+
+    @keyframes orb {
+      to {
+        transform: translate(200px, 100px)
+      }
+    }
+
+    .glow2 {
+      position: fixed;
+      bottom: -200px;
+      right: -100px;
+      width: 500px;
+      height: 500px;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.08) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+      animation: orb2 10s ease-in-out infinite alternate;
+    }
+
+    @keyframes orb2 {
+      to {
+        transform: translate(-150px, -100px)
+      }
+    }
+
+    /* Layout */
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 0 24px
+    }
+
+    /* Header */
+    header {
+      padding: 24px 0 20px;
+      border-bottom: 1px solid var(--border)
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between
+    }
+
+    .logo {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.5px
+    }
+
+    .logo span {
+      color: var(--accent2)
+    }
+
+    .badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      background: rgba(108, 99, 255, 0.15);
+      border: 1px solid rgba(108, 99, 255, 0.3);
+      color: var(--accent2);
+      padding: 4px 10px;
+      border-radius: 20px;
+    }
+
+    .lang-sel {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .lang-btn {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      color: var(--text2);
+      padding: 4px 10px;
+      border-radius: 20px;
+      cursor: pointer;
+      transition: all .2s;
+    }
+
+    .lang-btn:hover,
+    .lang-btn.active {
+      background: rgba(108, 99, 255, 0.2);
+      border-color: var(--accent);
+      color: var(--accent2)
+    }
+
+    /* Steps indicator */
+    .steps {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      padding: 28px 0 20px
+    }
+
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text3);
+      transition: color .3s;
+    }
+
+    .step.active {
+      color: var(--text)
+    }
+
+    .step.done {
+      color: var(--green)
+    }
+
+    .step-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      transition: all .3s;
+      flex-shrink: 0;
+    }
+
+    .step.active .step-num {
+      border-color: var(--accent);
+      background: rgba(108, 99, 255, 0.2);
+      color: var(--accent2)
+    }
+
+    .step.done .step-num {
+      border-color: var(--green);
+      background: rgba(52, 211, 153, 0.15);
+      color: var(--green)
+    }
+
+    .step-line {
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+      margin: 0 8px
+    }
+
+    .step-label {
+      white-space: nowrap
+    }
+
+    /* Main grid */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      padding-bottom: 40px
+    }
+
+    @media(max-width:768px) {
+      .main-grid {
+        grid-template-columns: 1fr
+      }
+    }
+
+    /* Panel */
+    .panel {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--r2);
+      overflow: hidden;
+      transition: border-color .3s;
+    }
+
+    .panel:hover {
+      border-color: var(--border2)
+    }
+
+    .panel-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .panel-title {
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-icon {
+      font-size: 15px
+    }
+
+    .panel-body {
+      padding: 18px
+    }
+
+    /* Upload zone */
+    #drop-zone {
+      border: 1.5px dashed var(--border2);
+      border-radius: var(--r);
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all .3s;
+      position: relative;
+      background: var(--bg3);
+    }
+
+    #drop-zone:hover,
+    #drop-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(108, 99, 255, 0.06);
+    }
+
+    #drop-zone.dragover {
+      transform: scale(1.01)
+    }
+
+    .upload-icon {
+      font-size: 36px;
+      margin-bottom: 12px;
+      opacity: 0.6
+    }
+
+    .upload-text {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text2)
+    }
+
+    .upload-sub {
+      font-size: 11px;
+      color: var(--text3);
+      margin-top: 6px
+    }
+
+    #file-input {
+      display: none
+    }
+
+    /* Canvas crop area */
+    #canvas-container {
+      display: none;
+      position: relative;
+      border-radius: var(--r);
+      overflow: hidden;
+      background: #000;
+    }
+
+    #preview-canvas {
+      display: block;
+      width: 100%;
+      cursor: crosshair;
+      image-rendering: auto;
+    }
+
+    .crop-controls {
+      display: none;
+      gap: 8px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Buttons */
+    .btn {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 9px 16px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      transition: all .2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 20px rgba(108, 99, 255, 0.3);
+    }
+
+    .btn-primary:hover {
+      background: #7c74ff;
+      box-shadow: 0 0 28px rgba(108, 99, 255, 0.5);
+      transform: translateY(-1px)
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none
+    }
+
+    .btn-secondary {
+      background: var(--bg4);
+      color: var(--text2);
+      border: 1px solid var(--border2)
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg3);
+      color: var(--text);
+      border-color: var(--border2)
+    }
+
+    .btn-success {
+      background: rgba(52, 211, 153, 0.15);
+      color: var(--green);
+      border: 1px solid rgba(52, 211, 153, 0.3)
+    }
+
+    .btn-success:hover {
+      background: rgba(52, 211, 153, 0.25)
+    }
+
+    .btn-danger {
+      background: rgba(248, 113, 113, 0.15);
+      color: var(--red);
+      border: 1px solid rgba(248, 113, 113, 0.3)
+    }
+
+    .btn-danger:hover {
+      background: rgba(248, 113, 113, 0.25)
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 11px
+    }
+
+    /* OCR lang select */
+    .form-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-top: 10px;
+      flex-wrap: wrap
+    }
+
+    .form-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text3)
+    }
+
+    select {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: var(--bg3);
+      color: var(--text);
+      border: 1px solid var(--border2);
+      border-radius: 8px;
+      padding: 7px 12px;
+      cursor: pointer;
+    }
+
+    select:focus {
+      outline: none;
+      border-color: var(--accent)
+    }
+
+    /* Progress bar */
+    .progress-wrap {
+      margin-top: 12px;
+      display: none
+    }
+
+    .progress-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text2);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between
+    }
+
+    .progress-bar-bg {
+      background: var(--bg4);
+      border-radius: 20px;
+      height: 4px;
+      overflow: hidden
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      border-radius: 20px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      transition: width .3s;
+      width: 0%
+    }
+
+    /* Status pill */
+    .status {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%
+    }
+
+    .status-idle {
+      background: var(--bg4);
+      color: var(--text3)
+    }
+
+    .status-idle .status-dot {
+      background: var(--text3)
+    }
+
+    .status-processing {
+      background: rgba(251, 191, 36, 0.15);
+      color: var(--amber)
+    }
+
+    .status-processing .status-dot {
+      background: var(--amber);
+      animation: pulse 1s infinite
+    }
+
+    .status-done {
+      background: rgba(52, 211, 153, 0.12);
+      color: var(--green)
+    }
+
+    .status-done .status-dot {
+      background: var(--green)
+    }
+
+    .status-error {
+      background: rgba(248, 113, 113, 0.12);
+      color: var(--red)
+    }
+
+    .status-error .status-dot {
+      background: var(--red)
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1
+      }
+
+      50% {
+        opacity: 0.3
+      }
+    }
+
+    /* Text output */
+    #ocr-output {
+      width: 100%;
+      min-height: 160px;
+      background: var(--bg3);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 14px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.7;
+      resize: vertical;
+      transition: border-color .3s;
+    }
+
+    #ocr-output:focus {
+      outline: none;
+      border-color: var(--accent)
+    }
+
+    #ocr-output::placeholder {
+      color: var(--text3)
+    }
+
+    .output-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      flex-wrap: wrap
+    }
+
+    .char-count {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text3);
+      margin-left: auto;
+      align-self: center
+    }
+
+    /* AI Panel */
+    .ai-tasks {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px
+    }
+
+    .task-card {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 12px;
+      cursor: pointer;
+      transition: all .2s;
+    }
+
+    .task-card:hover {
+      border-color: var(--border2);
+      background: var(--bg4)
+    }
+
+    .task-card.active {
+      border-color: var(--accent);
+      background: rgba(108, 99, 255, 0.1)
+    }
+
+    .task-card-icon {
+      font-size: 18px;
+      margin-bottom: 6px
+    }
+
+    .task-card-title {
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text)
+    }
+
+    .task-card-desc {
+      font-size: 11px;
+      color: var(--text3);
+      margin-top: 2px
+    }
+
+    #ai-result {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 14px;
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--text2);
+      min-height: 120px;
+      font-family: var(--font-body);
+      display: none;
+    }
+
+    #ai-result.visible {
+      display: block
+    }
+
+    /* HF key input */
+    .api-row {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+
+    .api-row-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text3);
+      margin-bottom: 6px
+    }
+
+    .api-input-wrap {
+      display: flex;
+      gap: 8px
+    }
+
+    #hf-key {
+      flex: 1;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: var(--bg2);
+      color: var(--text);
+      border: 1px solid var(--border2);
+      border-radius: 8px;
+      padding: 7px 12px;
+    }
+
+    #hf-key:focus {
+      outline: none;
+      border-color: var(--accent)
+    }
+
+    #hf-key::placeholder {
+      color: var(--text3)
+    }
+
+    /* Translate row */
+    .translate-opts {
+      display: none;
+      margin-bottom: 10px
+    }
+
+    .translate-opts.show {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center
+    }
+
+    /* Notification */
+    .notif {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--bg2);
+      border: 1px solid var(--border2);
+      border-radius: var(--r);
+      padding: 12px 16px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text);
+      transform: translateY(80px);
+      opacity: 0;
+      transition: all .3s;
+      z-index: 100;
+      max-width: 320px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    .notif.show {
+      transform: translateY(0);
+      opacity: 1
+    }
+
+    .notif.success {
+      border-color: rgba(52, 211, 153, 0.4);
+      color: var(--green)
+    }
+
+    .notif.error {
+      border-color: rgba(248, 113, 113, 0.4);
+      color: var(--red)
+    }
+
+    /* Crop overlay drawing */
+    .crop-rect {
+      position: absolute;
+      border: 2px solid var(--accent2);
+      background: rgba(108, 99, 255, 0.1);
+      pointer-events: none;
+      border-radius: 2px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Image preview thumbnail */
+    .img-thumb {
+      width: 100%;
+      max-height: 220px;
+      object-fit: contain;
+      border-radius: var(--r);
+      display: none;
+      background: #000;
+    }
+
+    /* Spinning loader */
+    .spin {
+      display: inline-block;
+      animation: spin 1s linear infinite
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg)
+      }
+    }
+
+    /* Full width span */
+    .full-span {
+      grid-column: 1/-1
+    }
+
+    /* Scrollable if needed */
+    #ai-result {
+      overflow-y: auto;
+      max-height: 280px
+    }
+
+    /* Chip */
+    .chip {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 20px;
+      background: rgba(108, 99, 255, 0.15);
+      border: 1px solid rgba(108, 99, 255, 0.25);
+      color: var(--accent2);
+    }
+
+    /* Dropdown kapsayıcı */
+    .download-dropdown {
+      position: relative;
+      display: inline-block;
+    }
+
+    .download-text,
+    .download-ai-text {
+      display: none;
+    }
+
+    /* Menü içeriği */
+    .dropdown-content {
+      display: none;
+      position: absolute;
+      bottom: 110%;
+      /* Butonun üstünde açılması için (altta yer darsa) */
+      left: 0;
+      background-color: #1e1e2e;
+      /* Panel rengine yakın koyu ton */
+      min-width: 120px;
+      box-shadow: 0px 8px 16px 0px rgba(0, 0, 0, 0.5);
+      z-index: 10;
+      border-radius: 8px;
+      border: 1px solid #3f3f5f;
+      overflow: hidden;
+    }
+
+    /* Menü seçenekleri */
+    .dropdown-content a {
+      color: #e0e0e0;
+      padding: 10px 14px;
+      text-decoration: none;
+      display: block;
+      font-size: 13px;
+      transition: background 0.2s;
+    }
+
+    .dropdown-content a:hover {
+      background-color: #2d2d44;
+      color: #a3a3ff;
+      /* Buton rengine yakın vurgu */
+    }
+
+    /* Gösterim sınıfı */
+    .show {
+      display: block;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="glow2"></div>
+
+  <header>
+    <div class="wrapper">
+      <div class="header-inner">
+        <div style="display:flex;align-items:center;gap:14px">
+          <div class="logo">Text<span>Lens</span></div>
+          <div class="badge">OCR + AI — Ücretsiz</div>
+        </div>
+        <div class="lang-sel" id="ui-lang-sel">
+          <span style="font-family:var(--font-mono);font-size:11px;color:var(--text3)">Arayüz:</span>
+          <button class="lang-btn active" onclick="setUILang('tr')">TR</button>
+          <button class="lang-btn" onclick="setUILang('en')">EN</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="wrapper">
+    <!-- Steps -->
+    <div class="steps">
+      <div class="step active" id="step1">
+        <div class="step-num">1</div>
+        <div class="step-label" data-tr="Görsel Yükle" data-en="Upload Image">Görsel Yükle</div>
+      </div>
+      <div class="step-line"></div>
+      <div class="step" id="step2">
+        <div class="step-num">2</div>
+        <div class="step-label" data-tr="Kırp & OCR" data-en="Crop & OCR">Kırp & OCR</div>
+      </div>
+      <div class="step-line"></div>
+      <div class="step" id="step3">
+        <div class="step-num">3</div>
+        <div class="step-label" data-tr="Düzenle" data-en="Edit Text">Düzenle</div>
+      </div>
+      <div class="step-line"></div>
+      <div class="step" id="step4">
+        <div class="step-num">4</div>
+        <div class="step-label" data-tr="AI Analiz" data-en="AI Analysis">AI Analiz</div>
+      </div>
+    </div>
+
+    <div class="main-grid">
+
+      <!-- LEFT COL: Upload + Crop -->
+      <div>
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <span class="panel-icon">🖼</span>
+              <span data-tr="Görsel & Kırpma" data-en="Image & Crop">Görsel & Kırpma</span>
+            </div>
+            <div id="status-ocr" class="status status-idle">
+              <div class="status-dot"></div>
+              <span data-tr="Hazır" data-en="Ready">Hazır</span>
+            </div>
+          </div>
+          <div class="panel-body">
+            <!-- Drop zone -->
+            <div id="drop-zone" onclick="document.getElementById('file-input').click()">
+              <div class="upload-icon">⊕</div>
+              <div class="upload-text" data-tr="Görsel yüklemek için tıklayın veya sürükleyin"
+                data-en="Click or drag image to upload">Görsel yüklemek için tıklayın veya sürükleyin</div>
+              <div class="upload-sub" data-tr="JPG, PNG, WEBP, GIF desteklenir" data-en="JPG, PNG, WEBP, GIF supported">
+                JPG, PNG, WEBP, GIF desteklenir</div>
+            </div>
+            <input type="file" id="file-input" accept="image/*" onchange="handleFile(this.files[0])">
+
+            <!-- Canvas -->
+            <div id="canvas-container">
+              <canvas id="preview-canvas"></canvas>
+              <div class="crop-rect" id="crop-rect" style="display:none"></div>
+            </div>
+
+            <!-- Crop controls -->
+            <div class="crop-controls" id="crop-controls">
+              <button class="btn btn-secondary btn-sm" onclick="clearCrop()" data-tr="✕ Kırpmayı Temizle"
+                data-en="✕ Clear Crop">✕ Kırpmayı Temizle</button>
+              <button class="btn btn-secondary btn-sm" onclick="resetImage()" data-tr="↺ Yeni Görsel"
+                data-en="↺ New Image">↺ Yeni Görsel</button>
+            </div>
+
+            <!-- OCR Language -->
+            <div class="form-row">
+              <span class="form-label" data-tr="Metin dili:" data-en="Text language:">Metin dili:</span>
+              <select id="ocr-lang">
+                <option value="tur">Türkçe</option>
+                <option value="eng">English</option>
+                <option value="tur+eng">TR + EN</option>
+                <option value="deu">Deutsch</option>
+                <option value="fra">Français</option>
+                <option value="spa">Español</option>
+                <option value="ita">Italiano</option>
+                <option value="por">Português</option>
+                <option value="rus">Русский</option>
+                <option value="ara">العربية</option>
+                <option value="chi_sim">中文(简体)</option>
+                <option value="jpn">日本語</option>
+                <option value="kor">한국어</option>
+              </select>
+              <button class="btn btn-primary" id="ocr-btn" onclick="runOCR()" disabled data-tr="▶ Metni Çıkar"
+                data-en="▶ Extract Text">▶ Metni Çıkar</button>
+            </div>
+
+            <!-- Progress -->
+            <div class="progress-wrap" id="progress-wrap">
+              <div class="progress-label">
+                <span id="progress-text" data-tr="İşleniyor..." data-en="Processing...">İşleniyor...</span>
+                <span id="progress-pct">0%</span>
+              </div>
+              <div class="progress-bar-bg">
+                <div class="progress-bar-fill" id="progress-bar"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COL: OCR Output -->
+      <div>
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <span class="panel-icon">📝</span>
+              <span data-tr="Çıkarılan Metin / Girilecek Metin" data-en="Extracted Text / Entered Text">Çıkarılan Metin
+                / Girilecek Metin</span>
+            </div>
+            <div id="confidence-badge" style="display:none" class="chip"></div>
+          </div>
+          <div class="panel-body">
+            <textarea id="ocr-output" placeholder="OCR çıktısı burada görünecek..."
+              data-ph-tr="OCR çıktısı burada görünecek..." data-ph-en="OCR output will appear here..."></textarea>
+            <div class="output-actions">
+              <button class="btn btn-secondary btn-sm" onclick="copyText()" data-tr="⎘ Kopyala" data-en="⎘ Copy">⎘
+                Kopyala</button>
+              <div class="download-dropdown">
+                <button class="btn btn-secondary btn-sm dropbtn download-text" onclick="toggleDropdown()">
+                  ↓ <span data-tr="İndir" data-en="Download">İndir</span>
+                </button>
+                <div id="downloadMenu" class="dropdown-content">
+                  <a href="#" onclick="downloadAs('txt', 'ocr-output')">TXT (.txt)</a>
+                  <a href="#" onclick="downloadAs('pdf', 'ocr-output')">PDF (.pdf)</a>
+                  <a href="#" onclick="downloadAs('word', 'ocr-output')">Word (.docx)</a>
+                </div>
+              </div>
+              <button class="btn btn-danger btn-sm" onclick="clearOutput()" data-tr="✕ Temizle" data-en="✕ Clear">✕
+                Temizle</button>
+              <div class="char-count" id="char-count">0 <span data-tr="karakter" data-en="chars">karakter</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FULL WIDTH: AI Analysis -->
+      <div class="full-span">
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <span class="panel-icon">✦</span>
+              <span data-tr="AI Analiz" data-en="AI Analysis">AI Analiz</span>
+            </div>
+            <div id="status-ai" class="status status-idle">
+              <div class="status-dot"></div>
+              <span data-tr="Bekliyor" data-en="Waiting">Bekliyor</span>
+            </div>
+          </div>
+          <div class="panel-body">
+
+            <!-- HF API Key -->
+            <div class="api-row">
+              <div class="api-row-label" data-tr="Groq  API Anahtarı (https://console.groq.com adresinden alın):"
+                data-en="Groq API Key (get free key from groq.com/api):">Groq API Anahtarı (ücretsiz — groq.com/api
+                adresinden alın):</div>
+              <div class="api-input-wrap">
+                <input type="password" id="hf-key" placeholder="hf_..." />
+                <button class="btn btn-secondary btn-sm" onclick="toggleKey()" data-tr="👁" data-en="👁">👁</button>
+                <button class="btn btn-success btn-sm" onclick="saveKey()" data-tr="Kaydet"
+                  data-en="Save">Kaydet</button>
+              </div>
+            </div>
+
+            <!-- Task cards -->
+            <div class="ai-tasks">
+              <div class="task-card active" onclick="selectTask('summarize')" id="task-summarize">
+                <div class="task-card-icon">📄</div>
+                <div class="task-card-title" data-tr="Özetle" data-en="Summarize">Özetle</div>
+                <div class="task-card-desc" data-tr="Metni kısaca özetle" data-en="Create a brief summary">Metni kısaca
+                  özetle</div>
+              </div>
+              <div class="task-card" onclick="selectTask('analyze')" id="task-analyze">
+                <div class="task-card-icon">🔍</div>
+                <div class="task-card-title" data-tr="Analiz Et" data-en="Analyze">Analiz Et</div>
+                <div class="task-card-desc" data-tr="İçeriği derinlemesine incele" data-en="Deep content analysis">
+                  İçeriği derinlemesine incele</div>
+              </div>
+              <div class="task-card" onclick="selectTask('translate')" id="task-translate">
+                <div class="task-card-icon">🌐</div>
+                <div class="task-card-title" data-tr="Çevir" data-en="Translate">Çevir</div>
+                <div class="task-card-desc" data-tr="Başka dile çevir" data-en="Translate to another language">Başka
+                  dile çevir</div>
+              </div>
+              <div class="task-card" onclick="selectTask('qa')" id="task-qa">
+                <div class="task-card-icon">💬</div>
+                <div class="task-card-title" data-tr="Soru Sor" data-en="Ask Question">Soru Sor</div>
+                <div class="task-card-desc" data-tr="Metin hakkında soru sor" data-en="Ask about the text">Metin
+                  hakkında soru sor</div>
+              </div>
+            </div>
+
+            <!-- Translate options -->
+            <div class="translate-opts" id="translate-opts">
+              <span class="form-label" data-tr="Hedef dil:" data-en="Target language:">Hedef dil:</span>
+              <select id="target-lang">
+                <option value="tr">Türkçe</option>
+                <option value="en">English</option>
+                <option value="de">Deutsch</option>
+                <option value="fr">Français</option>
+                <option value="es">Español</option>
+                <option value="it">Italiano</option>
+                <option value="ar">العربية</option>
+              </select>
+            </div>
+
+            <!-- QA input -->
+            <div id="qa-input-wrap" style="display:none;margin-bottom:10px">
+              <input type="text" id="qa-question"
+                style="width:100%;font-family:var(--font-mono);font-size:12px;background:var(--bg3);color:var(--text);border:1px solid var(--border2);border-radius:8px;padding:9px 14px;"
+                placeholder="Sorunuzu yazın..." data-ph-tr="Sorunuzu yazın..." data-ph-en="Type your question...">
+            </div>
+            <div class="ai-container">
+              <button class="btn btn-primary" id="ai-btn" onclick="runAI()" data-tr="✦ AI ile Analiz Et"
+                data-en="✦ Analyze with AI">✦ AI ile Analiz Et</button>
+
+              <!-- Result -->
+              <div id="ai-result" style="margin-top:14px"></div>
+              <div style="position: relative;">
+
+                <button class="btn btn-secondary btn-sm dropbtn download-ai-text" style="margin-top: 10px;"
+                  id="ai-download" onclick="toggleAiDropdown()">
+                  ↓ <span data-tr="İndir" data-en="Download">İndir</span>
+                </button>
+                <div id="aiDownloadMenu" class="dropdown-content">
+                  <a href="#" onclick="downloadAs('txt', 'ai-result')">TXT (.txt)</a>
+                  <a href="#" onclick="downloadAs('pdf', 'ai-result')">PDF (.pdf)</a>
+                  <a href="#" onclick="downloadAs('word', 'ai-result')">Word (.docx)</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Notification -->
+  <div class="notif" id="notif"></div>
+
+  <script>
+    // ═══════════════════════════════════════════════
+    // STATE
+    // ═══════════════════════════════════════════════
+    const state = {
+      img: null,
+      imgEl: null,
+      canvas: null,
+      ctx: null,
+      cropStart: null,
+      cropEnd: null,
+      isCropping: false,
+      currentTask: 'summarize',
+      uiLang: 'tr',
+      hfKey: localStorage.getItem('hf_key') || ''
+    };
+
+    // ═══════════════════════════════════════════════
+    // i18n
+    // ═══════════════════════════════════════════════
+    function setUILang(lang) {
+      state.uiLang = lang;
+      document.querySelectorAll('[data-tr]').forEach(el => {
+        el.textContent = lang === 'tr' ? el.dataset.tr : el.dataset.en;
+      });
+      document.querySelectorAll('[data-ph-tr]').forEach(el => {
+        el.placeholder = lang === 'tr' ? el.dataset.phTr : el.dataset.phEn;
+      });
+      document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+      document.querySelector(`.lang-btn[onclick="setUILang('${lang}')"]`).classList.add('active');
+    }
+
+    // ═══════════════════════════════════════════════
+    // UPLOAD & CANVAS
+    // ═══════════════════════════════════════════════
+    const dropZone = document.getElementById('drop-zone');
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('dragover'); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+
+    function handleFile(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          state.imgEl = img;
+          initCanvas(img);
+          document.getElementById('drop-zone').style.display = 'none';
+          document.getElementById('canvas-container').style.display = 'block';
+          document.getElementById('crop-controls').style.display = 'flex';
+          document.getElementById('ocr-btn').disabled = false;
+          setStep(2);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function initCanvas(img) {
+      const container = document.getElementById('canvas-container');
+      const canvas = document.getElementById('preview-canvas');
+      const maxW = container.clientWidth || 500;
+      const scale = Math.min(1, maxW / img.width);
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      state.canvas = canvas;
+      state.ctx = canvas.getContext('2d');
+      state.scale = scale;
+      state.cropStart = null; state.cropEnd = null;
+      redrawCanvas();
+      setupCropEvents(canvas);
+    }
+
+    function redrawCanvas() {
+      const { ctx, canvas, imgEl, cropStart, cropEnd } = state;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(imgEl, 0, 0, canvas.width, canvas.height);
+      if (cropStart && cropEnd) {
+        const x = Math.min(cropStart.x, cropEnd.x);
+        const y = Math.min(cropStart.y, cropEnd.y);
+        const w = Math.abs(cropEnd.x - cropStart.x);
+        const h = Math.abs(cropEnd.y - cropStart.y);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.clearRect(x, y, w, h);
+        ctx.drawImage(imgEl, x / state.scale, y / state.scale, w / state.scale, h / state.scale, x, y, w, h);
+        ctx.strokeStyle = '#a78bfa';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+      }
+    }
+
+    function getCanvasPos(e, canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: (clientX - rect.left) * scaleX, y: (clientY - rect.top) * scaleY };
+    }
+
+    function setupCropEvents(canvas) {
+      canvas.onmousedown = canvas.ontouchstart = e => {
+        e.preventDefault();
+        state.isCropping = true;
+        state.cropStart = getCanvasPos(e, canvas);
+        state.cropEnd = null;
+      };
+      canvas.onmousemove = canvas.ontouchmove = e => {
+        if (!state.isCropping) return;
+        e.preventDefault();
+        state.cropEnd = getCanvasPos(e, canvas);
+        redrawCanvas();
+      };
+      canvas.onmouseup = canvas.ontouchend = e => {
+        if (!state.isCropping) return;
+        state.isCropping = false;
+        if (state.cropEnd) {
+          const dx = Math.abs(state.cropEnd.x - state.cropStart.x);
+          const dy = Math.abs(state.cropEnd.y - state.cropStart.y);
+          if (dx < 5 && dy < 5) { state.cropStart = null; state.cropEnd = null; redrawCanvas(); }
+        }
+      };
+    }
+
+    function clearCrop() { state.cropStart = null; state.cropEnd = null; redrawCanvas(); }
+    function resetImage() {
+      state.imgEl = null; state.cropStart = null; state.cropEnd = null;
+      document.getElementById('drop-zone').style.display = 'block';
+      document.getElementById('canvas-container').style.display = 'none';
+      document.getElementById('crop-controls').style.display = 'none';
+      document.getElementById('ocr-btn').disabled = true;
+      setStep(1);
+    }
+
+    // ═══════════════════════════════════════════════
+    // OCR
+    // ═══════════════════════════════════════════════
+    async function runOCR() {
+      const lang = document.getElementById('ocr-lang').value;
+      setOCRStatus('processing');
+      document.getElementById('progress-wrap').style.display = 'block';
+      document.getElementById('ocr-btn').disabled = true;
+      updateProgress(0, state.uiLang === 'tr' ? 'Tesseract başlatılıyor...' : 'Loading Tesseract...');
+
+      try {
+        // 1. Görüntü Verisini Hazırla (Kırpılmış veya Tam)
+        let imageData;
+        const { canvas, imgEl, cropStart, cropEnd, scale } = state;
+        if (cropStart && cropEnd) {
+          const x = Math.min(cropStart.x, cropEnd.x);
+          const y = Math.min(cropStart.y, cropEnd.y);
+          const w = Math.abs(cropEnd.x - cropStart.x);
+          const h = Math.abs(cropEnd.y - cropStart.y);
+          const tmp = document.createElement('canvas');
+          tmp.width = w / scale; tmp.height = h / scale;
+          tmp.getContext('2d').drawImage(imgEl, x / scale, y / scale, w / scale, h / scale, 0, 0, tmp.width, tmp.height);
+          imageData = tmp;
+        } else {
+          imageData = imgEl;
+        }
+
+        // 2. Tesseract İşlemini Başlat
+        const worker = await Tesseract.createWorker(lang, 1, {
+          logger: m => {
+            if (m.status === 'recognizing text') {
+              updateProgress(Math.round(m.progress * 80), state.uiLang === 'tr' ? 'Metin tanınıyor...' : 'Recognizing text...'); // AI için pay bırakıyoruz
+            } else if (m.status === 'loading language traineddata') {
+              updateProgress(10, state.uiLang === 'tr' ? 'Dil paketi yükleniyor...' : 'Loading language pack...');
+            } else if (m.status === 'initializing api') {
+              updateProgress(5, state.uiLang === 'tr' ? 'API başlatılıyor...' : 'Initializing API...');
+            }
+          }
+        });
+
+        const result = await worker.recognize(imageData);
+        await worker.terminate();
+
+        let rawText = result.data.text.trim();
+        const conf = Math.round(result.data.confidence);
+
+        // 3. AI İyileştirme Katmanı (Otomatik Düzeltme)
+        updateProgress(90, state.uiLang === 'tr' ? 'AI metni iyileştiriyor...' : 'AI enhancing text...');
+
+        let finalText = rawText;
+        // 4. Sonuçları Arayüze Yazdır
+        document.getElementById('ocr-output').value = finalText;
+        updateCharCount(finalText);
+        document.getElementById('progress-wrap').style.display = 'none';
+        document.getElementById('ocr-btn').disabled = false;
+
+        const badge = document.getElementById('confidence-badge');
+        badge.style.display = 'inline-block';
+        badge.textContent = `${state.uiLang === 'tr' ? 'Doğruluk' : 'Confidence'}: ${conf}%`;
+
+        setOCRStatus('done');
+        setStep(3);
+        notify(state.uiLang === 'tr' ? `✓ Metin çıkarıldı` : `✓ Text extracted`, 'success');
+
+      } catch (err) {
+        console.error(err);
+        setOCRStatus('error');
+        document.getElementById('progress-wrap').style.display = 'none';
+        document.getElementById('ocr-btn').disabled = false;
+        notify(state.uiLang === 'tr' ? '✕ OCR hatası: ' + err.message : '✕ OCR error: ' + err.message, 'error');
+      }
+    }
+
+    /**
+     * Bozuk OCR çıktılarını onaran yardımcı fonksiyon
+     * Limitsiz token hakkı olan groq/compound modelini kullanır.
+     */
+
+
+    function updateProgress(pct, label) {
+      document.getElementById('progress-bar').style.width = pct + '%';
+      document.getElementById('progress-pct').textContent = pct + '%';
+      document.getElementById('progress-text').textContent = label;
+    }
+
+    function setOCRStatus(s) {
+      const el = document.getElementById('status-ocr');
+      el.className = 'status status-' + s;
+      const labels = {
+        tr: { idle: 'Hazır', processing: 'İşleniyor', done: 'Tamamlandı', error: 'Hata' },
+        en: { idle: 'Ready', processing: 'Processing', done: 'Done', error: 'Error' }
+      };
+      el.querySelector('span').textContent = labels[state.uiLang][s];
+    }
+
+    function updateCharCount(text) {
+      const n = text.length;
+      document.getElementById('char-count').innerHTML = `${n} <span data-tr="karakter" data-en="chars">${state.uiLang === 'tr' ? 'karakter' : 'chars'}</span>`;
+      document.getElementsByClassName("download-text")[0].style.display = n > 0 ? 'inline-block' : 'none';
+    }
+
+    // ═══════════════════════════════════════════════
+    // TEXT ACTIONS
+    // ═══════════════════════════════════════════════
+    function copyText() {
+      const t = document.getElementById('ocr-output').value;
+      if (!t) return;
+      navigator.clipboard.writeText(t).then(() => notify(state.uiLang === 'tr' ? '⎘ Panoya kopyalandı' : '⎘ Copied to clipboard', 'success'));
+    }
+    // Dropdown aç/kapat
+    function toggleAiDropdown() {
+      document.getElementById("aiDownloadMenu").classList.toggle("show");
+    }
+    function toggleDropdown() {
+      document.getElementById("downloadMenu").classList.toggle("show");
+    }
+
+
+    // Menü dışına tıklandığında kapat
+    window.onclick = function (event) {
+      if (!event.target.matches('.dropbtn') && !event.target.parentElement.matches('.dropbtn')) {
+        var dropdowns = document.getElementsByClassName("dropdown-content");
+        for (var i = 0; i < dropdowns.length; i++) {
+          var openDropdown = dropdowns[i];
+          if (openDropdown.classList.contains('show')) {
+            openDropdown.classList.remove('show');
+          }
+        }
+      }
+    }
+
+    // İndirme Fonksiyonu (Daha önce verdiğim kütüphaneleri kullanır)
+    // html2pdf kütüphanesinin ekli olduğundan emin ol (Önceki cevapta vermiştim).
+
+    async function downloadAs(format, sourceId = 'ocr-output') {
+      const sourceEl = document.getElementById(sourceId);
+      if (!sourceEl) return;
+
+      // DIV ise innerText, textarea ise value al
+      let text = (sourceEl.tagName === 'DIV' || sourceEl.tagName === 'SPAN')
+        ? sourceEl.innerText
+        : sourceEl.value;
+
+      if (!text || text.trim().length === 0) {
+        notify(state.uiLang === 'tr' ? '⚠ Metin bulunamadı!' : '⚠ No text found!', 'error');
+        return;
+      }
+
+      const fileName = `${sourceId}-${new Date().getTime()}`;
+
+      if (format === 'pdf') {
+        // 1. Yeni bir Worker oluşturuyoruz (Garantici yöntem)
+        const worker = html2pdf();
+
+        // 2. PDF içeriğini bir HTML string olarak manuel oluşturuyoruz
+        // Bu sayede dışarıdaki CSS'ler (karanlık mod vs.) asla içeri sızamaz.
+        const htmlContent = `
+      <div style="
+        width: 170mm; 
+        padding: 20mm; 
+        color: #000000 !important; 
+        background-color: #ffffff !important;
+        font-family: Arial, sans-serif;
+        font-size: 12pt;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+      ">
+        ${text}
+      </div>
+    `;
+
+        const opt = {
+          margin: 0,
+          filename: `${fileName}.pdf`,
+          image: { type: 'jpeg', quality: 1 },
+          html2canvas: {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: '#ffffff' // Arka planın beyaz olduğundan emin ol
+          },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        };
+
+        // 3. Doğrudan HTML string'den oluştur
+        worker.set(opt).from(htmlContent).save();
+
+      } else if (format === 'txt') {
+        const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${fileName}.txt`;
+        a.click();
+      } else if (format === 'word') {
+        const doc = new docx.Document({
+          sections: [{
+            children: [new docx.Paragraph({
+              children: [new docx.TextRun({ text: text, font: "Arial", size: 24 })]
+            })]
+          }]
+        });
+        const blob = await docx.Packer.toBlob(doc);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${fileName}.docx`;
+        a.click();
+      }
+    }
+    function clearOutput() {
+      document.getElementById('ocr-output').value = '';
+      updateCharCount('');
+      document.getElementById('ai-result').classList.remove('visible');
+      document.getElementsByClassName("download-ai-text")[0].style.display = 'none';
+    }
+    document.getElementById('ocr-output').addEventListener('input', e => updateCharCount(e.target.value));
+
+    // ═══════════════════════════════════════════════
+    // AI ANALYSIS
+    // ═══════════════════════════════════════════════
+    function selectTask(task) {
+      state.currentTask = task;
+      document.querySelectorAll('.task-card').forEach(c => c.classList.remove('active'));
+      document.getElementById('task-' + task).classList.add('active');
+      document.getElementById('translate-opts').className = 'translate-opts' + (task === 'translate' ? ' show' : '');
+      document.getElementById('qa-input-wrap').style.display = task === 'qa' ? 'block' : 'none';
+    }
+
+    function saveKey() {
+      const k = document.getElementById('hf-key').value.trim();
+      localStorage.setItem('hf_key', k);
+      state.hfKey = k;
+      notify(state.uiLang === 'tr' ? '✓ API anahtarı kaydedildi' : '✓ API key saved', 'success');
+    }
+    function toggleKey() {
+      const inp = document.getElementById('hf-key');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    }
+
+    // Load saved key
+    if (state.hfKey) document.getElementById('hf-key').value = state.hfKey;
+
+    async function runAI() {
+      const text = document.getElementById('ocr-output').value.trim();
+      if (!text) { notify(state.uiLang === 'tr' ? '⚠ Önce OCR çalıştırın' : '⚠ Run OCR first', 'error'); return; }
+
+      const key = document.getElementById('hf-key').value.trim();
+      if (!key) { notify(state.uiLang === 'tr' ? '⚠ HF API anahtarı gerekli' : '⚠ HF API key required', 'error'); return; }
+
+      const aiResult = document.getElementById('ai-result');
+      const aiBtn = document.getElementById('ai-btn');
+      const statusEl = document.getElementById('status-ai');
+
+      aiResult.className = 'visible';
+      aiResult.innerHTML = '<span class="spin">⟳</span> ' + (state.uiLang === 'tr' ? 'AI analiz ediliyor...' : 'AI analyzing...');
+      aiBtn.disabled = true;
+      statusEl.className = 'status status-processing';
+      statusEl.querySelector('span').textContent = state.uiLang === 'tr' ? 'Çalışıyor' : 'Running';
+
+      try {
+        let result = '';
+        const task = state.currentTask;
+
+        if (task === 'summarize') {
+          result = await groqSummarize(text, key);
+        } else if (task === 'translate') {
+          const tgt = document.getElementById('target-lang').value;
+          result = await groqTranslate(text, key, tgt);
+        } else if (task === 'analyze' || task === 'qa') {
+          const question = task === 'qa' ? document.getElementById('qa-question').value : null;
+          result = await groqChat(text, key, task, question, state.uiLang);
+        }
+
+        aiResult.innerHTML = result.replace(/\n/g, '<br>');
+        document.getElementsByClassName("download-ai-text")[0].style.display = result ? 'inline-block' : 'none';
+        statusEl.className = 'status status-done';
+        statusEl.querySelector('span').textContent = state.uiLang === 'tr' ? 'Tamamlandı' : 'Done';
+        setStep(4);
+
+      } catch (err) {
+        aiResult.innerHTML = '<span style="color:var(--red)">✕ Hata: ' + err.message + '</span>';
+        statusEl.className = 'status status-error';
+        statusEl.querySelector('span').textContent = state.uiLang === 'tr' ? 'Hata' : 'Error';
+      }
+      aiBtn.disabled = false;
+    }
+
+
+    /**
+     * 1. ÖZETLEME (Summarize)
+     * Olay örgüsünü (Giriş, Gelişme, Sonuç) kaçırmayan iskelet özet.
+     * Model: groq/compound-mini (Limitsiz token avantajı)
+     */
+    async function groqSummarize(text, key) {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: "groq/compound-mini",
+          messages: [
+            {
+              role: "system",
+              content: "Metnin olay örgüsünü 3 kısa cümlede özetle: 1. Başlangıç durumu, 2. En büyük kırılma noktası, 3. Hikaye nasıl bitti? Sadece ana iskeleti ver, giriş cümlesi kurma."
+            },
+            { role: "user", content: text }
+          ],
+          temperature: 0.3,
+          max_tokens: 300
+        })
+      });
+      if (!res.ok) throw new Error("Groq Summarize Error");
+      const data = await res.json();
+      return data.choices?.[0]?.message?.content.trim();
+    }
+
+    /**
+     * 2. ÇEVİRİ (Translate)
+     * En çok token harcayan işlem olduğu için limitsiz modeli kullanıyoruz.
+     * Model: groq/compound (Sınırsız günlük token)
+     */
+    async function groqTranslate(text, key, targetLang) {
+      const langNames = {
+        tr: 'Turkish', en: 'English', de: 'German',
+        fr: 'French', es: 'Spanish', it: 'Italian', ar: 'Arabic'
+      };
+      const target = langNames[targetLang] || targetLang;
+
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: "groq/compound",
+          messages: [
+            { role: "system", content: `You are a professional translator. Translate the text to ${target} naturally. Output only the translation.` },
+            { role: "user", content: text }
+          ],
+          temperature: 0.1 // Çeviride sapma olmaması için en düşük ısı
+        })
+      });
+      if (!res.ok) throw new Error("Groq Translate Error");
+      const data = await res.json();
+      return data.choices?.[0]?.message?.content.trim();
+    }
+
+    /**
+     * 3. ANALİZ VE SORU-CEVAP (Chat/QA)
+     * Zeka ve bağlam (context) gerektiren analiz işleri.
+     * Model: groq/compound (Limitsiz ve zeki)
+     */
+    async function groqChat(text, key, task, question, lang) {
+      const isTr = lang === 'tr';
+      let systemContent = '';
+
+      if (task === 'analyze') {
+        systemContent = isTr
+          ? "Uzman analist. Metnin olay örgüsünü ve ana temasını net, kısa ve öz şekilde analiz et."
+          : "Expert analyst. Analyze the plot and main themes concisely.";
+      } else {
+        systemContent = isTr
+          ? "Sadece verilen metne sadık kalarak kısa cevaplar veren bir asistansın."
+          : "You are a QA assistant that provides short answers based strictly on the text.";
+      }
+
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: "groq/compound",
+          messages: [
+            { role: "system", content: systemContent },
+            { role: "user", content: task === 'qa' ? `Metin: ${text}\nSoru: ${question}` : text }
+          ],
+          temperature: 0.2,
+          max_tokens: 800
+        })
+      });
+      const data = await res.json();
+      return data.choices?.[0]?.message?.content.trim();
+    }
+
+    /**
+     * 4. GENEL ÇAĞRI (Universal Call)
+     * Hızlı ve sık tekrarlanan basit bot görevleri için.
+     * Model: llama-3.1-8b-instant (Günlük 14.4K istek hakkı ile en seri model)
+     */
+    async function groqCall(prompt, key, systemPrompt = "You are a helpful assistant.") {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: "groq/compound",
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: prompt }
+          ],
+          temperature: 0.5
+        })
+      });
+      const data = await res.json();
+      return data.choices?.[0]?.message?.content.trim();
+    }
+
+    // Çeviri için özelleşmiş fonksiyon
+    async function groqTranslate(text, key, targetLang) {
+      const langNames = {
+        tr: 'Turkish', en: 'English', de: 'German',
+        fr: 'French', es: 'Spanish', it: 'Italian', ar: 'Arabic'
+      };
+
+      const target = langNames[targetLang] || targetLang;
+
+      // Sistem mesajı ile modeli sadece çeviri yapmaya zorluyoruz
+      const systemPrompt = `You are a professional translator. Translate the text to ${target}. Output ONLY the translation. Do not include any explanations or intro text.`;
+
+      return await groqCall(text.slice(0, 4000), key, systemPrompt);
+    }
+
+    // ═══════════════════════════════════════════════
+    // UI HELPERS
+    // ═══════════════════════════════════════════════
+    function setStep(n) {
+      for (let i = 1; i <= 4; i++) {
+        const el = document.getElementById('step' + i);
+        el.classList.remove('active', 'done');
+        if (i < n) el.classList.add('done');
+        else if (i === n) el.classList.add('active');
+      }
+    }
+
+    let notifTimer;
+    function notify(msg, type = '') {
+      const el = document.getElementById('notif');
+      el.textContent = msg;
+      el.className = 'notif show' + (type ? ' ' + type : '');
+      clearTimeout(notifTimer);
+      notifTimer = setTimeout(() => el.classList.remove('show'), 3000);
+    }
+  </script>
+</body>
+
+</html>
